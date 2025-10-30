@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WhatsApp Chat Viewer</title>
+    <!-- 1. Load Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 2. Load JSZip library to unzip the chat file -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        /* Custom styles for the chat viewer */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        /* The WhatsApp-like chat background pattern */
+        #chat-window {
+            background-color: #E5DDD5;
+            background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAYAAAAICAYAAADaxo44AAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAAyJpVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADw/eHBhY2tldCBiZWdpbj0i77u/IiBpZD0iVzVNME1wQ2VoaUh6cmVTek5UY3prYzlkIj8+IDx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wPT0iMy4xLTcwMiI+IDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+IDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOmRjPSJodHRwOi8vcHVybC5vcmcvZGMvZWxlbWVudHMvMS4xLyIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczp4bXBNTT0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL21tLyIgeG1sbnM6c3RSZWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9zVHlwZS9SZXNvdXJjZVJlZiMiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIENTNiAoV2luZG93cykiIHhtcE1OEkluc3RhbmNlSUQ9InhtcC5paWQ6NkU5OEI4NDM0M0EzMTFFNDlENDdENTY0Q0M3MTAzNTciIHhtcE1NOkRvY3VtZW50SUQ9InhtcC5kaWQ6NkU5OEI4NDQ0M0EzMTFFNDlENDdENTY0Q0M3MTAzNTciPiA8eG1wTU06RGVyaXZlZEZyb20gc3RSZWY6aW5zdGFuY2VJRD0ieG1wLmlpZDo2RTk4Qjg0MTQzQTMxMUU0OUQ0N0Q1NjRDQzcxMDM1NyIgc3RSZWY6ZG9jdW1lbnRJRD0ieG1wLmRpZDo2RTk4Qjg0MjQzQTMxMUU0OUQ0N0Q1NjRDQzcxMDM1NyIvPiA8L3JkZjpEZXNjcmlwdGlvbj4gPC9yZGY6UkRGPiA8L3g6eG1wbWV0YT4gPD94cGFja2V0IGVuZD0iciI/PgGvBHAAAAA7SURBVHjaYvj//z8DFsZkYKiRhAhgBTCS/Z8YyQgYyR4wGFBCO4AmQgZZoI6YNoQ0YQISgAADAFSAHtMlu9UYAAAAAElFTkSuQmCC');
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem; /* 12px */
+            padding: 1rem; /* 16px */
+        }
+
+        .chat-bubble {
+            max-width: 75%;
+            padding: 0.5rem 0.75rem; /* 8px 12px */
+            border-radius: 0.5rem; /* 8px */
+            box-shadow: 0 1px 1px rgba(0, 0, 0, 0.1);
+            word-wrap: break-word;
+        }
+        
+        /* Chat bubble for incoming messages (your partner) */
+        .chat-bubble-in {
+            background-color: #FFFFFF;
+            align-self: flex-start;
+        }
+
+        /* Chat bubble for outgoing messages (you) */
+        .chat-bubble-out {
+            background-color: #DCF8C6;
+            align-self: flex-end;
+        }
+
+        /* System messages (e.g., "Encryption changed") */
+        .chat-bubble-system {
+            background-color: #E1F2FB;
+            color: #505A62;
+            font-size: 0.875rem; /* 14px */
+            font-style: italic;
+            padding: 0.375rem 0.75rem;
+            border-radius: 0.5rem;
+            align-self: center;
+            text-align: center;
+            box-shadow: none;
+        }
+        
+        .chat-sender {
+            font-weight: 600;
+            font-size: 0.875rem; /* 14px */
+            margin-bottom: 0.125rem; /* 2px */
+            /* Colors can be programmatically added based on sender hash */
+        }
+        
+        .chat-timestamp {
+            font-size: 0.75rem; /* 12px */
+            color: #808080;
+            float: right;
+            margin-left: 0.75rem; /* 12px */
+            margin-top: 0.25rem; /* 4px */
+            user-select: none;
+        }
+
+        .chat-media {
+            border-radius: 0.375rem; /* 6px */
+            margin-top: 0.25rem; /* 4px */
+            max-width: 320px;
+            cursor: pointer;
+        }
+        
+        .chat-audio {
+            width: 100%;
+            max-width: 320px;
+            margin-top: 0.25rem;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-zinc-900">
+
+    <div class="flex flex-col h-screen max-w-4xl mx-auto shadow-lg">
+        <!-- 1. Header Bar -->
+        <header class="bg-[#005E54] text-white p-4 flex items-center shadow-md z-10">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-3"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            <h1 class="text-xl font-semibold">WhatsApp Chat Viewer</h1>
+        </header>
+
+        <!-- 2. Controls Area (File Upload & User Selection) -->
+        <div class="bg-gray-50 dark:bg-zinc-800 p-4 shadow-md z-10 border-b border-gray-200 dark:border-zinc-700">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+                <!-- File Upload Button -->
+                <div class="flex-1">
+                    <label for="zip-upload" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">1. Upload your exported `.zip` file:</label>
+                    <input id="zip-upload" type="file" accept=".zip" class="block w-full text-sm text-gray-900 dark:text-gray-200 border border-gray-300 dark:border-zinc-600 rounded-lg cursor-pointer bg-gray-50 dark:bg-zinc-700 focus:outline-none file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-[#008069] file:text-white hover:file:bg-[#005E54]">
+                </div>
+
+                <!-- User Selection Dropdown -->
+                <div class="flex-1">
+                    <label for="user-select" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">2. Select "You" (Your Name):</label>
+                    <select id="user-select" disabled class="block w-full p-2.5 text-sm text-gray-900 dark:text-gray-200 border border-gray-300 dark:border-zinc-600 rounded-lg bg-gray-50 dark:bg-zinc-700 focus:ring-2 focus:ring-[#008069] focus:border-[#008069] disabled:opacity-50 disabled:cursor-not-allowed">
+                        <option value="">Upload a file first</option>
+                    </select>
+                </div>
+            </div>
+            
+            <!-- Loading/Status Message -->
+            <div id="status-message" class="text-center text-sm text-gray-600 dark:text-gray-400 mt-4 h-5"></div>
+        </div>
+
+        <!-- 3. Chat Window -->
+        <main id="chat-window" class="flex-1 h-full">
+            <div class="m-auto text-center text-gray-500 dark:text-gray-400">
+                <svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="mx-auto mb-4 opacity-50"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+                <h2 class="text-xl font-semibold text-gray-700 dark:text-gray-300">Ready to view your chat</h2>
+                <p class="mt-1">Please upload the `.zip` file exported from WhatsApp to begin.</p>
+            </div>
+        </main>
+    </div>
+
+    <!-- 4. JavaScript Logic -->
+    <script>
+        const fileInput = document.getElementById('zip-upload');
+        const userSelect = document.getElementById('user-select');
+        const chatWindow = document.getElementById('chat-window');
+        const statusMessage = document.getElementById('status-message');
+        
+        let parsedMessages = [];
+        let chatZip = null;
+        let uniqueSenders = new Set();
+        
+        // Sender colors for group chats
+        const senderColors = [
+            'text-red-600', 'text-blue-600', 'text-green-600', 
+            'text-purple-600', 'text-orange-600', 'text-pink-600',
+            'text-teal-600', 'text-indigo-600'
+        ];
+        let senderColorMap = new Map();
+        let colorIndex = 0;
+
+        // Listen for file upload
+        fileInput.addEventListener('change', handleFileSelect);
+        // Listen for user selection change
+        userSelect.addEventListener('change', () => renderMessages(parsedMessages, chatZip));
+
+        /**
+         * Handles the file upload, unzips, and starts parsing.
+         */
+        async function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            resetViewer();
+            statusMessage.textContent = 'Processing your .zip file...';
+
+            try {
+                chatZip = await JSZip.loadAsync(file);
+                
+                // Find the chat text file (handles different export names)
+                const chatFile = chatZip.file(/_chat.txt$|whatsapp chat with.*\.txt$/i)[0];
+                if (!chatFile) {
+                    throw new Error('Could not find the chat .txt file in the .zip archive.');
+                }
+                
+                // const chatText = await chatFile.async('string'); // Old way
+                
+                // New way: Read as arraybuffer and use TextDecoder to handle encodings/BOMs
+                const chatBuffer = await chatFile.async('arraybuffer');
+                const decoder = new TextDecoder('utf-8'); // 'utf-8' is robust, handles BOM
+                const chatText = decoder.decode(chatBuffer);
+                
+                // Parse the chat text
+                statusMessage.textContent = 'Parsing messages...';
+                const { messages, senders } = parseChat(chatText);
+                parsedMessages = messages;
+                uniqueSenders = senders;
+
+                // Populate the user selection dropdown
+                populateUserSelect(uniqueSenders);
+
+                // Render the messages
+                statusMessage.textContent = 'Rendering chat...';
+                await renderMessages(parsedMessages, chatZip);
+                
+                if (parsedMessages.length === 0) {
+                    throw new Error('Found and read the chat file, but parsed 0 messages. The file format seems unrecognized.');
+                }
+                
+                statusMessage.textContent = `Successfully loaded ${parsedMessages.length} messages.`;
+
+            } catch (error) {
+                console.error('Error processing file:', error);
+                statusMessage.textContent = `Error: ${error.message}`;
+                chatWindow.innerHTML = `<div class="m-auto text-center text-red-500">
+                    <h2 class="text-xl font-semibold">Failed to load chat</h2>
+                    <p class="mt-1">${error.message}</p>
+                    <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">Please make sure you uploaded the correct .zip file exported from WhatsApp "With Media".</p>
+                </div>`;
+            }
+        }
+
+        /**
+         * Resets the viewer to its initial state.
+         */
+        function resetViewer() {
+            chatWindow.innerHTML = '';
+            userSelect.innerHTML = '<option value="">Processing...</option>';
+            userSelect.disabled = true;
+            statusMessage.textContent = '';
+            parsedMessages = [];
+            chatZip = null;
+            uniqueSenders = new Set();
+            senderColorMap = new Map();
+            colorIndex = 0;
+        }
+
+        /**
+         * Populates the user selection dropdown.
+         */
+        function populateUserSelect(senders) {
+            userSelect.innerHTML = '';
+            userSelect.disabled = false;
+            
+            // Guess the "self" user (often the one with fewer messages, but "You" is a common name)
+            let defaultSelf = null;
+            if (senders.has('You')) {
+                defaultSelf = 'You';
+            } else if (senders.size > 0) {
+                defaultSelf = Array.from(senders)[0];
+            }
+
+            senders.forEach(sender => {
+                const option = document.createElement('option');
+                option.value = sender;
+                option.textContent = sender;
+                if (sender === defaultSelf) {
+                    option.selected = true;
+                }
+                userSelect.appendChild(option);
+            });
+        }
+
+        /**
+         * Parses the raw WhatsApp chat text into a structured array.
+         */
+        function parseChat(text) {
+            const lines = text.split('\n');
+            const messages = [];
+            const senders = new Set();
+            
+            // Regex to match a new message line
+            // FORMAT: 3/11/23, 9:53 PM - Sender: Message
+            // This regex is now built to match your file format *without* brackets.
+            // It also handles the special non-breaking space (\u202f) found before "AM/PM".
+            const lineRegex = /^\s*(?:\u200e)?\s*([0-9/]+,\s*[0-9:]+\s*[\u202f\s](?:AM|PM))\s*-\s*([\s\S]+?):\s*([\s\S]*)/s;
+            // Regex for system messages
+            // FORMAT: 3/1/23, 12:44 AM - System Message
+            const systemRegex = /^\s*(?:\u200e)?\s*([0-9/]+,\s*[0-9:]+\s*[\u202f\s](?:AM|PM))\s*-\s*([\s\S]*)/s;
+
+            let currentMessage = null;
+
+            for (const line of lines) {
+                const match = line.match(lineRegex);
+                
+                if (match) { // It's a new message line
+                    if (currentMessage) {
+                        messages.push(currentMessage);
+                    }
+                    
+                    const sender = match[2]; // Group index updated
+                    senders.add(sender);
+                    
+                    currentMessage = {
+                        type: 'chat',
+                        timestamp: match[1],
+                        sender: sender,
+                        content: match[3].trim() // Group index updated
+                    };
+                } else if (line.match(systemRegex)) { // It's a system message
+                     if (currentMessage) {
+                        messages.push(currentMessage);
+                        currentMessage = null;
+                    }
+                    const sysMatch = line.match(systemRegex);
+                    messages.push({
+                        type: 'system',
+                        timestamp: sysMatch[1],
+                        content: sysMatch[2].trim() // Group index updated
+                    });
+                } else if (currentMessage) { // It's a multiline continuation
+                    currentMessage.content += '\n' + line.trim();
+                }
+                // Ignore other lines (e.g., chat header)
+            }
+
+            if (currentMessage) {
+                messages.push(currentMessage);
+            }
+
+            return { messages, senders: senders };
+        }
+
+        /**
+         * Renders the parsed messages into the chat window.
+         */
+        async function renderMessages(messages, zip) {
+            if (!zip) return;
+
+            const selfName = userSelect.value;
+            chatWindow.innerHTML = ''; // Clear previous render
+
+            // Assign colors to senders
+            if (uniqueSenders.size > 2) {
+                senderColorMap.clear();
+                colorIndex = 0;
+                uniqueSenders.forEach(sender => {
+                    if (sender !== selfName) {
+                        senderColorMap.set(sender, senderColors[colorIndex % senderColors.length]);
+                        colorIndex++;
+                    }
+                });
+            }
+
+            for (const msg of messages) {
+                const bubble = document.createElement('div');
+                
+                if (msg.type === 'system') {
+                    bubble.className = 'chat-bubble-system';
+                    bubble.textContent = msg.content;
+                } else if (msg.type === 'chat') {
+                    const isSelf = msg.sender === selfName;
+                    bubble.className = `chat-bubble ${isSelf ? 'chat-bubble-out' : 'chat-bubble-in'}`;
+
+                    let htmlContent = '';
+
+                    // Add sender name for group chats
+                    if (uniqueSenders.size > 2 && !isSelf) {
+                        const color = senderColorMap.get(msg.sender) || 'text-gray-700';
+                        htmlContent += `<div class="chat-sender ${color}">${msg.sender}</div>`;
+                    }
+                    
+                    let messageText = msg.content; // Raw text
+                    let editedTag = '';
+
+                    // Handle edited messages
+                    if (messageText.includes('<This message was edited>')) {
+                        messageText = messageText.replace('<This message was edited>', '').trim();
+                        editedTag = '<span class="italic text-gray-500 dark:text-gray-400 ml-2 text-xs">(edited)</span>';
+                    }
+
+                    // Check for attached media (using new regex, no brackets)
+                    const mediaMatch = messageText.match(/^([^\s].+?)\s\(file attached\)$/);
+                    
+                    if (mediaMatch) {
+                        // It's a media file
+                        const filename = mediaMatch[1];
+                        const mediaElement = await createMediaElement(filename, zip);
+                        if (mediaElement) {
+                            htmlContent += mediaElement;
+                        } else {
+                            htmlContent += `<div class="text-red-500 text-sm italic">[Media not found: ${filename}]</div>`;
+                        }
+                        // Media files have no other text content
+                        messageText = ''; 
+                    
+                    } else if (messageText.startsWith('<Media omitted>')) {
+                        // It's omitted media
+                        const caption = messageText.replace('<Media omitted>', '').trim().replace(/\n/g, '<br>');
+                        htmlContent += `<div class="flex items-center gap-2 bg-gray-100 dark:bg-zinc-700 p-3 rounded-lg">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0 text-gray-500 dark:text-gray-400"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" x2="19.07" y1="4.93" y2="19.07"></line></svg>
+                                            <span class="italic text-gray-500 dark:text-gray-400 text-sm">Media omitted</span>
+                                        </div>`;
+                        if (caption) {
+                            htmlContent += `<div class="mt-2">${caption}</div>`; // Add caption below
+                        }
+                        messageText = ''; // Clear message text
+
+                    } else if (messageText === 'This message was deleted') {
+                        // It's a deleted message
+                        htmlContent += '<span class="italic text-gray-500 dark:text-gray-400">This message was deleted</span>';
+                        messageText = '';
+                    
+                    } else {
+                        // It's a plain text message
+                        messageText = messageText.replace(/\n/g, '<br>');
+                    }
+                    
+                    // Add any remaining text content
+                    if (messageText) {
+                        htmlContent += `<div>${messageText}</div>`;
+                    }
+                    
+                    // Add timestamp
+                    htmlContent += `<div class="chat-timestamp">${msg.timestamp}${editedTag}</div>`;
+                    
+                    bubble.innerHTML = htmlContent;
+                }
+                
+                chatWindow.appendChild(bubble);
+            }
+            
+            // Scroll to the bottom
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        /**
+         * Creates an HTML string for a media file (img, video, audio).
+         */
+        async function createMediaElement(filename, zip) {
+            const mediaFile = zip.file(filename);
+            if (!mediaFile) {
+                console.warn(`File not found in zip: ${filename}`);
+                return null;
+            }
+
+            try {
+                const blob = await mediaFile.async('blob');
+                const url = URL.createObjectURL(blob);
+                
+                if (filename.match(/\.(jpg|jpeg|png|webp|gif)$/i)) {
+                    return `<img src="${url}" alt="${filename}" class="chat-media" onclick="window.open('${url}')">`;
+                }
+                if (filename.match(/\.(mp4|mov|webm)$/i)) {
+                    return `<video src="${url}" controls class="chat-media"></video>`;
+                }
+                if (filename.match(/\.(opus|ogg|mp3|m4a|aac)$/i)) {
+                    return `<audio src="${url}" controls class="chat-audio"></audio>`;
+                }
+                // Fallback for documents, vcards, etc.
+                return `<a href="${url}" download="${filename}" class="flex items-center gap-2 bg-gray-200 dark:bg-zinc-600 p-2 rounded-lg hover:bg-gray-300 dark:hover:bg-zinc-500">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                            <span class="text-sm text-blue-600 dark:text-blue-400 truncate">${filename}</span>
+                        </a>`;
+
+            } catch (error) {
+                console.error(`Error processing media file ${filename}:`, error);
+                return `<div class="text-red-500 text-sm italic">[Error loading media: ${filename}]</div>`;
+            }
+        }
+    </script>
+</body>
+</html>
+
+
+
+
+
+
